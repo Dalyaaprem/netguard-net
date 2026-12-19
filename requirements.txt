@@ -1,0 +1,7 @@
+Flask>=3.0
+pandas>=2.0
+numpy>=1.26
+joblib>=1.3
+# The saved models were trained with this exact version.
+scikit-learn==1.10.0
+gunicorn>=22.0; platform_system != "Windows"

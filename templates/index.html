@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#060b16">
+  <title>NetGuard AI | Network intrusion detection</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body class="page-home" data-error="{{ error or '' }}">
+{% include '_icons.html' %}
+<div class="bg-grid" aria-hidden="true"></div>
+{% set active = 'home' %}
+{% include '_nav.html' %}
+
+<main>
+  <!-- HERO -->
+  <section class="hero">
+    <canvas id="netCanvas" class="hero-canvas" aria-hidden="true"></canvas>
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <span class="badge"><svg class="ic"><use href="#i-radar"/></svg> Machine-learning threat detection</span>
+        <h1>Find the attacks hiding in your network traffic.</h1>
+        <p class="lead">Upload network flow records and NetGuard AI classifies every one as normal or malicious in seconds, with a confidence score, the targeted service and a breakdown of the attack family.</p>
+        <div class="hero-cta">
+          <a href="#analyze" class="btn btn-primary btn-lg"><svg class="ic"><use href="#i-upload"/></svg> Analyze traffic</a>
+          <button type="submit" form="analysisForm" formaction="{{ url_for('demo') }}" formnovalidate class="btn btn-ghost btn-lg"><svg class="ic"><use href="#i-flask"/></svg> Try demo data</button>
+        </div>
+        <ul class="hero-proof">
+          <li><svg class="ic"><use href="#i-check"/></svg> 99.7% accuracy on held-out test data</li>
+          <li><svg class="ic"><use href="#i-check"/></svg> 14 CICIDS2017 attack families</li>
+          <li><svg class="ic"><use href="#i-check"/></svg> Runs locally, your data stays on your machine</li>
+        </ul>
+      </div>
+      <aside class="radar-card" aria-label="Live detection preview">
+        <div class="radar-head"><span><svg class="ic"><use href="#i-eye"/></svg> Perimeter monitor</span><span class="mono dim">simulation</span></div>
+        <div class="radar">
+          <div class="radar-rings"></div><div class="radar-sweep"></div>
+          <svg class="radar-shield ic"><use href="#i-shield-check"/></svg>
+          <span class="blip b1"></span><span class="blip b2"></span><span class="blip b3"></span><span class="blip b4 safe"></span><span class="blip b5 safe"></span>
+        </div>
+        <div class="radar-foot">
+          <div><strong class="mono" id="simBlocked">0</strong><span>threats intercepted</span></div>
+          <div><strong class="mono" id="simClean">0</strong><span>clean flows passed</span></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- STATS -->
+  <section class="wrap stats">
+    <div class="stat"><svg class="ic"><use href="#i-cpu"/></svg><div><strong class="count" data-to="3">0</strong><span>trained ML models</span></div></div>
+    <div class="stat"><svg class="ic"><use href="#i-database"/></svg><div><strong class="count" data-to="78">0</strong><span>traffic features per flow</span></div></div>
+    <div class="stat"><svg class="ic"><use href="#i-layers"/></svg><div><strong class="count" data-to="2830743" data-format="compact">0</strong><span>flows in training corpus</span></div></div>
+    <div class="stat"><svg class="ic"><use href="#i-zap"/></svg><div><strong class="count" data-to="1" data-prefix="&lt; ">0</strong><span>second per 10,000 flows</span></div></div>
+  </section>
+
+  <!-- ANALYZE -->
+  <section class="wrap section" id="analyze">
+    <div class="section-head">
+      <h2>Run a new scan</h2>
+      <p>Drop in a CSV of network flows, pick a detection model, and review the results on the next screen.</p>
+    </div>
+
+    <form action="{{ url_for('predict') }}" method="POST" enctype="multipart/form-data" id="analysisForm" class="scan-form">
+      <div class="scan-main">
+        <label class="step-label" for="file"><b>1</b> Upload flow data</label>
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose or drop a CSV file">
+          <input type="file" id="file" name="file" accept=".csv,text/csv">
+          <div class="drop-icon"><svg class="ic"><use href="#i-upload"/></svg></div>
+          <h3 id="dropTitle">Drop a CSV file here</h3>
+          <p id="dropHint">or <u>browse your computer</u>. Files up to 300&nbsp;MB are fine, large files are sampled automatically.</p>
+          <div class="file-chip" id="fileChip" hidden>
+            <svg class="ic"><use href="#i-file"/></svg><span id="fileName"></span><small id="fileSize" class="mono"></small>
+            <button type="button" id="removeFile" aria-label="Remove file"><svg class="ic"><use href="#i-x"/></svg></button>
+          </div>
+        </div>
+
+        <label class="step-label"><b>2</b> Choose a detection model</label>
+        <div class="model-grid" role="radiogroup" aria-label="Detection model">
+          <label class="model-opt">
+            <input type="radio" name="model" value="Random Forest" checked>
+            <span class="model-card"><span class="mi"><svg class="ic"><use href="#i-trees"/></svg></span>
+              <strong>Random Forest</strong><small>Most accurate. 100 decision trees vote on every flow.</small>
+              <span class="mini-bar"><i style="width:{{ benchmarks['Random Forest'].accuracy }}%"></i></span><em class="mono">{{ benchmarks['Random Forest'].accuracy }}% acc</em>
+              <span class="tag">Recommended</span></span>
+          </label>
+          <label class="model-opt">
+            <input type="radio" name="model" value="KNN">
+            <span class="model-card"><span class="mi"><svg class="ic"><use href="#i-users"/></svg></span>
+              <strong>K-Nearest Neighbors</strong><small>Compares each flow with the most similar known traffic.</small>
+              <span class="mini-bar"><i style="width:{{ benchmarks['KNN'].accuracy }}%"></i></span><em class="mono">{{ benchmarks['KNN'].accuracy }}% acc</em></span>
+          </label>
+          <label class="model-opt">
+            <input type="radio" name="model" value="Linear SVM">
+            <span class="model-card"><span class="mi"><svg class="ic"><use href="#i-split"/></svg></span>
+              <strong>Linear SVM</strong><small>Fast boundary classifier. Catches most attacks, more false alarms.</small>
+              <span class="mini-bar"><i style="width:{{ benchmarks['Linear SVM'].accuracy }}%"></i></span><em class="mono">{{ benchmarks['Linear SVM'].accuracy }}% acc</em></span>
+          </label>
+          <label class="model-opt">
+            <input type="radio" name="model" value="ALL">
+            <span class="model-card"><span class="mi"><svg class="ic"><use href="#i-layers"/></svg></span>
+              <strong>Compare all three</strong><small>Runs every model, combines their votes and shows them side by side.</small>
+              <span class="mini-bar"><i style="width:100%" class="rainbow"></i></span><em class="mono">ensemble</em>
+              <span class="tag tag-violet">Deep scan</span></span>
+          </label>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label class="step-label" for="cap"><b>3</b> Records to analyze</label>
+            <div class="select"><select id="cap" name="cap">
+              {% for n in cap_options %}<option value="{{ n }}" {% if n == default_cap %}selected{% endif %}>Up to {{ '{:,}'.format(n) }} flows</option>{% endfor %}
+            </select></div>
+            <small class="help">Bigger files are randomly sampled down to this size.</small>
+          </div>
+          <div class="actions">
+            <button type="submit" class="btn btn-primary btn-lg" id="runBtn"><svg class="ic"><use href="#i-scan"/></svg> Run scan</button>
+            {% if demo_available %}<button type="submit" formaction="{{ url_for('demo') }}" formnovalidate class="btn btn-ghost btn-lg"><svg class="ic"><use href="#i-flask"/></svg> Use demo data</button>{% endif %}
+          </div>
+        </div>
+      </div>
+
+      <aside class="scan-side">
+        <div class="side-card">
+          <h4><svg class="ic"><use href="#i-file"/></svg> What file works?</h4>
+          <p>A CICIDS2017 flow CSV, such as the <span class="mono">MachineLearningCVE</span> files. It needs the 78 flow-feature columns. A <span class="mono">Label</span> column is optional, but if present NetGuard checks its predictions against it and shows accuracy and a per-attack breakdown.</p>
+        </div>
+        <div class="side-card">
+          <h4><svg class="ic"><use href="#i-lock"/></svg> Private by design</h4>
+          <p>Files are processed on this server only and are never sent to an outside service. Results are kept in memory and cleared when the app restarts.</p>
+        </div>
+        <div class="side-card accent">
+          <h4><svg class="ic"><use href="#i-flask"/></svg> No file handy?</h4>
+          <p>Use the demo set: 5,800 real flows from CICIDS2017 with a realistic mix of normal traffic and 14 attack types.</p>
+        </div>
+      </aside>
+    </form>
+  </section>
+
+  <!-- COVERAGE -->
+  <section class="wrap section" id="coverage">
+    <div class="section-head">
+      <h2>Threats it was trained to recognize</h2>
+      <p>The models learned from a week of labeled traffic that includes these attack families. Any of them is reported as ATTACK.</p>
+    </div>
+    <div class="threat-grid">
+      <article class="threat"><span class="ti red"><svg class="ic"><use href="#i-zap"/></svg></span><h3>DoS and DDoS</h3><p>Floods that exhaust a server so real users cannot reach it. Hulk, GoldenEye, slowloris, Slowhttptest, LOIC.</p></article>
+      <article class="threat"><span class="ti amber"><svg class="ic"><use href="#i-radar"/></svg></span><h3>Port scanning</h3><p>Probing many ports to map which services a machine exposes before an attack.</p></article>
+      <article class="threat"><span class="ti violet"><svg class="ic"><use href="#i-key"/></svg></span><h3>Brute force</h3><p>Rapid password guessing against FTP and SSH logins (FTP-Patator, SSH-Patator).</p></article>
+      <article class="threat"><span class="ti cyan"><svg class="ic"><use href="#i-globe"/></svg></span><h3>Web attacks</h3><p>Login brute force, cross-site scripting and SQL injection against web applications.</p></article>
+      <article class="threat"><span class="ti red"><svg class="ic"><use href="#i-bug"/></svg></span><h3>Botnet traffic</h3><p>Infected machines phoning home to a command-and-control server.</p></article>
+      <article class="threat"><span class="ti amber"><svg class="ic"><use href="#i-fingerprint"/></svg></span><h3>Infiltration</h3><p>An attacker already inside moving across the network, plus Heartbleed memory leaks.</p></article>
+    </div>
+  </section>
+
+  <!-- MODELS -->
+  <section class="wrap section" id="models">
+    <div class="section-head">
+      <h2>How the models compare</h2>
+      <p>Scores from your training notebook, measured on 10,000 held-out flows the models never saw.</p>
+    </div>
+    <div class="bench">
+      {% for name, b in benchmarks.items() %}
+      <article class="bench-card">
+        <header><strong>{{ name }}</strong><span class="mono dim">test split</span></header>
+        {% for key, label in [('accuracy','Accuracy'),('precision','Precision'),('recall','Recall'),('f1','F1 score')] %}
+        <div class="meter"><div class="meter-top"><span>{{ label }}</span><b class="mono">{{ b[key] }}%</b></div><div class="meter-track"><i data-w="{{ b[key] }}"></i></div></div>
+        {% endfor %}
+      </article>
+      {% endfor %}
+    </div>
+    <p class="note"><svg class="ic"><use href="#i-info"/></svg> Precision is how often an ATTACK alert is right. Recall is how many real attacks get caught. Linear SVM catches nearly every attack but raises more false alarms.</p>
+  </section>
+
+  <!-- HOW -->
+  <section class="wrap section" id="how">
+    <div class="section-head"><h2>From CSV to verdict</h2></div>
+    <ol class="pipeline">
+      <li><span class="pi"><svg class="ic"><use href="#i-upload"/></svg></span><h3>Ingest</h3><p>Reads the file in chunks and samples very large files.</p></li>
+      <li><span class="pi"><svg class="ic"><use href="#i-filter"/></svg></span><h3>Clean</h3><p>Drops rows with missing or infinite values and aligns the 78 features.</p></li>
+      <li><span class="pi"><svg class="ic"><use href="#i-cpu"/></svg></span><h3>Classify</h3><p>Scales the data where needed and runs your chosen model.</p></li>
+      <li><span class="pi"><svg class="ic"><use href="#i-shield-alert"/></svg></span><h3>Report</h3><p>Scores confidence, ranks targeted ports and groups attack families.</p></li>
+    </ol>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-in">
+    <span class="logo-text">NetGuard<em>AI</em></span>
+    <span class="dim">Predictions are automated assessments of uploaded CSV data, not live network monitoring or confirmed incidents.</span>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="alert"><svg class="ic"><use href="#i-alert"/></svg><span id="toastMsg"></span><button type="button" id="toastClose" aria-label="Dismiss"><svg class="ic"><use href="#i-x"/></svg></button></div>
+
+<div class="overlay" id="overlay" aria-hidden="true">
+  <div class="overlay-card">
+    <div class="spinner-shield"><svg class="ic"><use href="#i-shield"/></svg><i></i></div>
+    <h2>Scanning traffic</h2>
+    <div class="term mono" id="term"></div>
+    <div class="progress"><i></i></div>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/network.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
+</body>
+</html>

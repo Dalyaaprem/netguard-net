@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#060b16">
+  <title>Scan results | NetGuard AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body class="page-results" data-analysis-id="{{ analysis_id }}">
+{% include '_icons.html' %}
+<div class="bg-grid" aria-hidden="true"></div>
+{% set active = 'results' %}
+{% include '_nav.html' %}
+{% set s = summary %}
+
+<main class="wrap results">
+  <!-- OVERVIEW -->
+  <section class="r-hero threat-{{ s.threat_key }}" id="overview">
+    <div class="r-hero-copy">
+      <span class="badge"><svg class="ic"><use href="#i-check"/></svg> Scan complete in {{ s.seconds }}s</span>
+      <h1>
+        {% if s.attack_records == 0 %}No threats found in this traffic.
+        {% else %}{{ '{:,}'.format(s.attack_records) }} suspicious flows detected.{% endif %}
+      </h1>
+      <p class="lead">
+        <span class="mono">{{ s.source_name }}</span> analyzed with <strong>{{ s.model }}</strong> on {{ s.created }}.
+        {{ '{:,}'.format(s.processed_records) }} flows were classified{% if s.skipped_records %}, {{ '{:,}'.format(s.skipped_records) }} skipped for invalid values{% endif %}.
+      </p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="#records"><svg class="ic"><use href="#i-search"/></svg> Inspect flagged flows</a>
+        <a class="btn btn-ghost" href="{{ url_for('export_predictions', analysis_id=analysis_id, filter='ATTACK') }}"><svg class="ic"><use href="#i-download"/></svg> Export attacks (CSV)</a>
+        <a class="btn btn-ghost" href="{{ url_for('home') }}#analyze"><svg class="ic"><use href="#i-refresh"/></svg> Scan another file</a>
+      </div>
+    </div>
+    <div class="gauge-card" aria-label="Threat level {{ s.threat_level }}">
+      <svg viewBox="0 0 200 120" class="gauge" role="img">
+        <path class="g-track" d="M20 100 A80 80 0 0 1 180 100" pathLength="100"/>
+        <path class="g-fill" id="gaugeFill" d="M20 100 A80 80 0 0 1 180 100" pathLength="100" data-value="{{ s.attack_percentage }}"/>
+      </svg>
+      <div class="gauge-read">
+        <strong class="mono">{{ s.attack_percentage }}%</strong>
+        <span>of flows flagged</span>
+      </div>
+      <div class="level"><svg class="ic"><use href="#{% if s.threat_key in ['secure','low'] %}i-shield-check{% else %}i-shield-alert{% endif %}"/></svg> Threat level: <b>{{ s.threat_level }}</b></div>
+    </div>
+  </section>
+
+  <!-- KPIs -->
+  <section class="kpis">
+    <article class="kpi"><svg class="ic"><use href="#i-database"/></svg><span>Flows analyzed</span><strong class="mono">{{ '{:,}'.format(s.processed_records) }}</strong><small>{% if s.sampled %}sampled from {{ '{:,}'.format(s.file_rows) }} rows{% else %}of {{ '{:,}'.format(s.file_rows) }} rows in file{% endif %}</small></article>
+    <article class="kpi good"><svg class="ic"><use href="#i-shield-check"/></svg><span>Benign</span><strong class="mono">{{ '{:,}'.format(s.benign_records) }}</strong><small>{{ s.benign_percentage }}% of traffic</small></article>
+    <article class="kpi bad"><svg class="ic"><use href="#i-bug"/></svg><span>Attacks</span><strong class="mono">{{ '{:,}'.format(s.attack_records) }}</strong><small>{{ s.attack_percentage }}% of traffic</small></article>
+    <article class="kpi"><svg class="ic"><use href="#i-target"/></svg><span>Avg confidence</span><strong class="mono">{{ s.avg_confidence }}%</strong><small>{{ '{:,}'.format(s.low_confidence) }} below 70%</small></article>
+    {% if s.metrics %}
+    <article class="kpi {{ 'good' if s.metrics.accuracy >= 97 else 'warn' }}"><svg class="ic"><use href="#i-gauge"/></svg><span>Accuracy vs labels</span><strong class="mono">{{ s.metrics.accuracy }}%</strong><small>F1 {{ s.metrics.f1 }}%</small></article>
+    {% else %}
+    <article class="kpi"><svg class="ic"><use href="#i-cpu"/></svg><span>Model</span><strong class="mono sm">{{ s.model }}</strong><small>no Label column to score against</small></article>
+    {% endif %}
+  </section>
+
+  <!-- FINDINGS -->
+  <section class="panel findings">
+    <header class="panel-head"><h2><svg class="ic"><use href="#i-eye"/></svg> Analyst summary</h2></header>
+    <ul>
+      {% for f in s.findings %}
+      <li class="f-{{ f.level }}"><svg class="ic"><use href="#{{ {'ok':'i-check','warn':'i-alert','crit':'i-shield-alert','info':'i-info'}[f.level] }}"/></svg><span>{{ f.text }}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <!-- INSIGHTS -->
+  <section id="insights" class="grid-insights">
+    <article class="panel span-4">
+      <header class="panel-head"><h2>Traffic split</h2></header>
+      <div class="donut"><canvas id="donutChart" aria-label="Benign versus attack"></canvas>
+        <div class="donut-center"><strong class="mono">{{ s.attack_percentage }}%</strong><span>attack</span></div></div>
+      <div class="legend"><span><i class="dot good"></i>Benign <b class="mono">{{ '{:,}'.format(s.benign_records) }}</b></span><span><i class="dot bad"></i>Attack <b class="mono">{{ '{:,}'.format(s.attack_records) }}</b></span></div>
+    </article>
+
+    <article class="panel span-8">
+      <header class="panel-head"><h2>Traffic over the file</h2><span class="dim">Flows in file order, attack share per segment</span></header>
+      <div class="chart-box"><canvas id="timelineChart" aria-label="Traffic timeline"></canvas></div>
+    </article>
+
+    <article class="panel span-6">
+      <header class="panel-head"><h2>Most targeted services</h2><span class="dim">Destination ports of flagged flows</span></header>
+      {% if s.top_ports %}<div class="chart-box short"><canvas id="portsChart" aria-label="Targeted ports"></canvas></div>
+      {% else %}<p class="empty"><svg class="ic"><use href="#i-shield-check"/></svg> No flagged flows to chart.</p>{% endif %}
+    </article>
+
+    <article class="panel span-6">
+      <header class="panel-head"><h2>Prediction confidence</h2><span class="dim">How sure the model was, by verdict</span></header>
+      <div class="chart-box short"><canvas id="confChart" aria-label="Confidence distribution"></canvas></div>
+    </article>
+
+    {% if s.attack_types %}
+    <article class="panel span-7">
+      <header class="panel-head"><h2>Detection by attack family</h2><span class="dim">From the Label column in your file</span></header>
+      <div class="table-scroll"><table class="fam">
+        <thead><tr><th>Attack family</th><th class="num">Flows</th><th class="num">Caught</th><th>Detection rate</th></tr></thead>
+        <tbody>
+        {% for t in s.attack_types %}
+          <tr><td>{{ t.name }}</td><td class="num mono">{{ '{:,}'.format(t.total) }}</td><td class="num mono">{{ '{:,}'.format(t.detected) }}</td>
+          <td><div class="rate"><div class="rate-track"><i class="{{ 'good' if t.rate >= 90 else ('warn' if t.rate >= 60 else 'bad') }}" data-w="{{ t.rate }}"></i></div><b class="mono">{{ t.rate }}%</b></div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+    </article>
+    {% endif %}
+
+    {% if s.metrics %}
+    <article class="panel {{ 'span-5' if s.attack_types else 'span-12' }}">
+      <header class="panel-head"><h2>Confusion matrix</h2><span class="dim">Predictions versus ground truth</span></header>
+      <div class="cm">
+        <div class="cm-axis top">Predicted benign</div><div class="cm-axis top">Predicted attack</div>
+        <div class="cm-cell ok"><b class="mono">{{ '{:,}'.format(s.metrics.tn) }}</b><span>True negatives</span></div>
+        <div class="cm-cell err"><b class="mono">{{ '{:,}'.format(s.metrics.fp) }}</b><span>False alarms</span></div>
+        <div class="cm-cell err"><b class="mono">{{ '{:,}'.format(s.metrics.fn) }}</b><span>Missed attacks</span></div>
+        <div class="cm-cell ok"><b class="mono">{{ '{:,}'.format(s.metrics.tp) }}</b><span>True positives</span></div>
+      </div>
+      <div class="metric-row">
+        <div><span>Precision</span><b class="mono">{{ s.metrics.precision }}%</b></div>
+        <div><span>Recall</span><b class="mono">{{ s.metrics.recall }}%</b></div>
+        <div><span>F1 score</span><b class="mono">{{ s.metrics.f1 }}%</b></div>
+      </div>
+    </article>
+    {% endif %}
+
+    {% if s.comparison %}
+    <article class="panel span-12">
+      <header class="panel-head"><h2>Model comparison</h2><span class="dim">{{ '{:,}'.format(s.unanimous) }} of {{ '{:,}'.format(s.processed_records) }} flows had a unanimous verdict</span></header>
+      <div class="cmp">
+        {% for c in s.comparison %}
+        <div class="cmp-card">
+          <header><strong>{{ c.name }}</strong><span class="mono dim">{{ c.seconds }}s</span></header>
+          <div class="cmp-big mono">{{ '{:,}'.format(c.attacks) }}<small>attacks flagged</small></div>
+          {% if c.metrics %}
+          <dl><div><dt>Accuracy</dt><dd class="mono">{{ c.metrics.accuracy }}%</dd></div><div><dt>Precision</dt><dd class="mono">{{ c.metrics.precision }}%</dd></div><div><dt>Recall</dt><dd class="mono">{{ c.metrics.recall }}%</dd></div><div><dt>False alarms</dt><dd class="mono">{{ '{:,}'.format(c.metrics.fp) }}</dd></div></dl>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </article>
+    {% endif %}
+  </section>
+
+  <!-- RECORDS -->
+  <section class="panel records" id="records">
+    <header class="panel-head wrap-head">
+      <div><h2><svg class="ic"><use href="#i-terminal"/></svg> Flow inspector</h2><span class="dim">Select a row to see its full traffic profile.</span></div>
+      <a class="btn btn-sm btn-ghost" id="exportLink" href="{{ url_for('export_predictions', analysis_id=analysis_id, filter='ALL') }}"><svg class="ic"><use href="#i-download"/></svg> Export view</a>
+    </header>
+
+    <div class="toolbar">
+      <div class="seg" role="group" aria-label="Filter">
+        <button class="active" data-filter="ALL" type="button">All</button>
+        <button data-filter="ATTACK" type="button">Attacks</button>
+        <button data-filter="BENIGN" type="button">Benign</button>
+        <button data-filter="LOWCONF" type="button">Low confidence</button>
+        {% if s.has_labels %}<button data-filter="MISMATCH" type="button">Wrong predictions</button>{% endif %}
+      </div>
+      <div class="toolbar-right">
+        <label class="search"><svg class="ic"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Row, port, service{% if s.has_labels %} or attack type{% endif %}" autocomplete="off"></label>
+        <div class="select sm"><select id="sort" aria-label="Sort"><option value="row">File order</option><option value="conf_desc">Highest confidence</option><option value="conf_asc">Lowest confidence</option></select></div>
+      </div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="rec">
+        <thead><tr><th>Row</th><th>Verdict</th><th>Confidence</th><th>Service</th><th class="num">Packets (fwd/bwd)</th><th class="num">Duration</th>{% if s.has_labels %}<th>True label</th>{% endif %}<th></th></tr></thead>
+        <tbody id="recBody"><tr><td colspan="8" class="empty-cell">Loading flows...</td></tr></tbody>
+      </table>
+    </div>
+    <footer class="pager">
+      <span id="pageInfo" class="dim">Loading...</span>
+      <div><button id="prev" class="btn btn-sm btn-ghost" type="button" disabled>Previous</button><span id="pageNum" class="mono">1 / 1</span><button id="next" class="btn btn-sm btn-ghost" type="button" disabled>Next</button></div>
+    </footer>
+  </section>
+</main>
+
+<footer class="footer"><div class="wrap footer-in"><span class="logo-text">NetGuard<em>AI</em></span><span class="dim">Predictions are automated assessments, not confirmed security incidents.</span></div></footer>
+
+<!-- drawer -->
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="Flow details">
+  <header><div><span class="dim" id="dRow"></span><h3 id="dTitle"></h3></div><button id="dClose" class="icon-btn" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></header>
+  <div id="dBody"></div>
+</aside>
+
+<script type="application/json" id="summaryData">{{ s|tojson }}</script>
+<script src="{{ url_for('static', filename='js/vendor/chart.umd.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/results.js') }}" defer></script>
+</body>
+</html>

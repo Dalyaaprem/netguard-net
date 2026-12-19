@@ -1,0 +1,19 @@
+<header class="nav" id="nav">
+  <div class="nav-inner">
+    <a href="{{ url_for('home') }}" class="logo" aria-label="NetGuard AI home">
+      <span class="logo-mark"><svg class="ic"><use href="#i-shield-check"/></svg></span>
+      <span class="logo-text">NetGuard<em>AI</em></span>
+    </a>
+    <nav class="nav-links" aria-label="Main">
+      {% if active == 'home' %}
+      <a href="#analyze">Analyze</a><a href="#coverage">Threat coverage</a><a href="#models">Models</a><a href="#how">How it works</a>
+      {% else %}
+      <a href="{{ url_for('home') }}">Home</a><a href="#overview">Overview</a><a href="#insights">Insights</a><a href="#records">Records</a>
+      {% endif %}
+    </nav>
+    <div class="nav-right">
+      <span class="live-pill"><i></i> Engine online</span>
+      <a class="btn btn-sm btn-primary" href="{{ url_for('home') }}#analyze"><svg class="ic"><use href="#i-scan"/></svg>New scan</a>
+    </div>
+  </div>
+</header>
